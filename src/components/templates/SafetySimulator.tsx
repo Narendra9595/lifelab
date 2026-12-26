@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Info,
   Loader2,
+  Mic,
+  MicOff,
   Paperclip,
+  PhoneOff,
   Send,
   ShieldAlert,
   ShieldCheck,
   Video,
+  VideoOff,
 } from "lucide-react";
 import {
   SafetyAction,
@@ -39,6 +43,16 @@ export function SafetySimulator({
   const firstMsgSenderId = vars.messages[0]?.senderId ?? vars.contacts[0]?.id;
   const [activeContactId, setActiveContactId] = useState<string>(firstMsgSenderId);
   const [showInfoDrawer, setShowInfoDrawer] = useState(false);
+  const [callOverlayOpen, setCallOverlayOpen] = useState(false);
+  const [callSeconds, setCallSeconds] = useState(0);
+  const [callMuted, setCallMuted] = useState(false);
+  const [camOff, setCamOff] = useState(false);
+
+  useEffect(() => {
+    if (!callOverlayOpen) return;
+    const timer = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [callOverlayOpen]);
 
   const activeContact =
     vars.contacts.find((c) => c.id === activeContactId) ?? vars.contacts[0];
@@ -148,9 +162,11 @@ export function SafetySimulator({
                   <button
                     type="button"
                     disabled={state.submitted || busy}
-                    onClick={() =>
-                      onDispatch({ type: "START_TRUSTED_CALL", contactId: activeContact.id })
-                    }
+                    onClick={() => {
+                      setCallSeconds(0);
+                      setCallOverlayOpen(true);
+                      onDispatch({ type: "START_TRUSTED_CALL", contactId: activeContact.id });
+                    }}
                     className={`inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs font-medium cursor-pointer min-h-[36px] ${
                       isCalled
                         ? "bg-[var(--status-pass-soft)] text-[var(--status-pass)] border border-[var(--status-pass-border)]"
@@ -187,11 +203,65 @@ export function SafetySimulator({
               </div>
             )}
 
+            {/* Interactive Simulated Video Call Window */}
+            {callOverlayOpen && activeContact.trusted && (
+              <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--accent-primary-border)] bg-[var(--ink-primary)] p-4 text-white space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-primary)] text-sm font-semibold">
+                      {initials(activeContact.name)}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{activeContact.name}</p>
+                      <p className="text-xs text-white/70 tabular-nums">
+                        Simulated video call · 00:{String(callSeconds).padStart(2, "0")}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-[var(--radius-sm)] bg-white/10 px-2 py-0.5 text-[11px] text-white/80">
+                    Practice call only
+                  </span>
+                </div>
+
+                <p className="rounded-[var(--radius-sm)] bg-white/10 px-3 py-2 text-xs text-white/90 leading-relaxed">
+                  “Hello! Good that you called me directly. Remember, never share verification
+                  codes or pay upfront fees to unknown numbers — block and report that message.”
+                </p>
+
+                <div className="flex items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setCallMuted((m) => !m)}
+                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/25 cursor-pointer"
+                  >
+                    {callMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                    <span>{callMuted ? "Unmute" : "Mute"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCamOff((c) => !c)}
+                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/25 cursor-pointer"
+                  >
+                    {camOff ? <VideoOff className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
+                    <span>{camOff ? "Camera off" : "Camera on"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCallOverlayOpen(false)}
+                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--status-fail)] px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
+                  >
+                    <PhoneOff className="h-3.5 w-3.5" />
+                    <span>End call</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Simulated Video Call Connected Banner */}
-            {isCalled && (
+            {isCalled && !callOverlayOpen && (
               <div className="mt-2.5 rounded-[var(--radius-md)] border border-[var(--status-pass-border)] bg-[var(--status-pass-soft)] px-3.5 py-2.5 text-xs text-[var(--status-pass)]">
-                Simulated video call connected with <strong>{activeContact.name}</strong> — they
-                remind you never to reply with codes or advance fees to unsaved numbers.
+                Simulated video call completed with <strong>{activeContact.name}</strong> — safe
+                check-in verified.
               </div>
             )}
           </div>

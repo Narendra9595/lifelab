@@ -13,6 +13,7 @@ import {
 const CreateSessionSchema = z.object({
   scenarioId: z.string().min(2).max(64),
   locale: z.string().default("en-IN"),
+  learningMode: z.enum(["guided", "challenge"]).default("guided"),
 });
 
 export async function POST(request: NextRequest) {
@@ -42,11 +43,13 @@ export async function POST(request: NextRequest) {
     scenarioId: entry.compiled.manifest.scenarioId,
     locale,
     ownerToken: token,
+    learningMode: parsed.data.learningMode,
   });
 
   const res = NextResponse.json({
     sessionId: session.sessionId,
     locale: session.locale,
+    learningMode: session.learningMode,
     scenario: entry.compiled.manifest,
     steps: entry.compiled.steps,
     sources: getSourcesByIds(entry.compiled.manifest.sourceIds),

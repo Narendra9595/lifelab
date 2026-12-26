@@ -312,7 +312,8 @@ export type GenerateAnyScenarioResult =
  */
 export async function generateAnyScenarioWith105B(
   goalText: string,
-  locale: LocaleCode
+  locale: LocaleCode,
+  difficultyHint?: "beginner" | "intermediate"
 ): Promise<GenerateAnyScenarioResult> {
   const route = await routeGoalWithPrism(goalText);
   if (!route.supported || route.templateId === "unsupported") {
@@ -324,8 +325,12 @@ export async function generateAnyScenarioWith105B(
     };
   }
 
+  const enrichedGoal = difficultyHint
+    ? `${goalText} (Target difficulty: ${difficultyHint})`
+    : goalText;
+
   if (route.templateId === "commerce-order-v1") {
-    const res = await generateCommerceScenarioWith105B(goalText, locale);
+    const res = await generateCommerceScenarioWith105B(enrichedGoal, locale);
     if (res.status === "compiled") {
       return {
         status: "compiled",
@@ -345,14 +350,14 @@ export async function generateAnyScenarioWith105B(
   }
 
   if (route.templateId === "messaging-safety-v1") {
-    return generateSafetyScenarioWith105B(goalText, locale);
+    return generateSafetyScenarioWith105B(enrichedGoal, locale);
   }
 
   if (route.templateId === "banking-transfer-v1") {
-    return generateBankingScenarioWith105B(goalText, locale);
+    return generateBankingScenarioWith105B(enrichedGoal, locale);
   }
 
-  return generateFormScenarioWith105B(goalText, locale);
+  return generateFormScenarioWith105B(enrichedGoal, locale);
 }
 
 const BANKING_DRAFT_JSON_SCHEMA = {

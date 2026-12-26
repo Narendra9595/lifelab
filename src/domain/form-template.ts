@@ -519,6 +519,164 @@ export const CURATED_FORM_MANIFESTS: readonly FormScenarioManifest[] = [
     sourceIds: ["csbc-up-field-study"],
     origin: "curated",
   },
+  {
+    schemaVersion: 1,
+    scenarioId: "curated-form-scholarship-1",
+    templateId: "appointment-booking-v1",
+    title: "Complete a Merit Scholarship application & upload documents",
+    summary:
+      "Practice filling a student scholarship portal accurately: fix a wrong stream selection, attach the required Income Certificate PDF, pick an open verification slot, and review.",
+    difficulty: "beginner",
+    locale: "en-IN",
+    variables: {
+      portalName: "Vidya Merit Scholarship Portal (Fictional)",
+      portalDisclaimer:
+        "SIMULATION — NOT AN OFFICIAL SCHOLARSHIP PORTAL. Fictional practice records only.",
+      taskPrompt:
+        "Apply for the fictional Vidya Merit Scholarship for Arjun Verma (Science stream). Fix the pre-selected academic stream, attach the Annual Family Income Certificate sample PDF, choose the open Monday 11:30 AM verification slot, and review before submitting.",
+      realWorldContext:
+        "Students often miss scholarship deadlines because of wrong stream/category dropdowns or attaching an invalid document file before final review.",
+      applicantReferenceCard: [
+        { label: "Student Name (Marksheet)", value: "Arjun Verma" },
+        { label: "Academic Stream", value: "Science" },
+        { label: "Document Required", value: "Annual Family Income Certificate (Sample PDF)" },
+        { label: "Verification Slot", value: "Mon 11:30 AM (Open)" },
+      ],
+      fields: [
+        {
+          id: "student-name",
+          label: "Student Full Name (as on marksheet)",
+          kind: "text",
+          prefilledValue: "Arjun Varma",
+          expectedValue: "Arjun Verma",
+          placeholder: "Enter exact marksheet spelling",
+          helperTip: "Check V-e-r-m-a vs V-a-r-m-a carefully.",
+        },
+        {
+          id: "academic-stream",
+          label: "Academic Stream",
+          kind: "select",
+          options: ["Science", "Commerce", "Arts & Humanities"],
+          prefilledValue: "Commerce",
+          expectedValue: "Science",
+        },
+        {
+          id: "income-doc",
+          label: "Supporting Income Document",
+          kind: "select",
+          options: [
+            "Annual Family Income Certificate (Sample PDF)",
+            "Old Electricity Receipt (Invalid)",
+            "Blurry Phone Screenshot (Invalid)",
+          ],
+          expectedValue: "Annual Family Income Certificate (Sample PDF)",
+        },
+      ],
+      slots: [
+        {
+          id: "slot-mon-1000",
+          label: "Mon 10:00 AM — Block Education Office",
+          period: "morning",
+          available: false,
+          note: "Full / Booked",
+        },
+        {
+          id: "slot-mon-1130",
+          label: "Mon 11:30 AM — Block Education Office",
+          period: "morning",
+          available: true,
+          note: "Open morning slot",
+        },
+        {
+          id: "slot-mon-1500",
+          label: "Mon 3:00 PM — Block Education Office",
+          period: "afternoon",
+          available: true,
+          note: "Afternoon slot",
+        },
+      ],
+      goalSlotId: "slot-mon-1130",
+      requireSummaryReview: true,
+    },
+    coach: { personaId: "patient-guide", hintStyle: "step-by-step" },
+    sourceIds: ["nta-correction-window", "csbc-up-field-study"],
+    origin: "curated",
+  },
+  {
+    schemaVersion: 1,
+    scenarioId: "curated-form-train-1",
+    templateId: "appointment-booking-v1",
+    title: "Book a Sleeper train ticket without waitlist mistakes",
+    summary:
+      "Practice booking a railway ticket on a safe fictional portal: verify passenger spelling, select Sleeper (SL) coach, avoid a waitlisted train departure, and review before confirming.",
+    difficulty: "intermediate",
+    locale: "en-IN",
+    variables: {
+      portalName: "RailSeva Practice Booking Desk (Fictional)",
+      portalDisclaimer:
+        "SIMULATION — NOT IRCTC OR INDIAN RAILWAYS. Fictional practice booking only.",
+      taskPrompt:
+        "Book a confirmed Sleeper (SL) ticket for Sunita Rao travelling from Hyderabad to Vijayawada. Fix the misspelled passenger name, pick Sleeper (SL) class, select the confirmed 7:15 AM Morning Express (avoid the waitlisted 6:00 AM train), and review your ticket summary.",
+      realWorldContext:
+        "Online train booking errors — picking waitlisted trains accidentally or entering wrong passenger/coach details — lead to costly cancellation fees for everyday travellers.",
+      applicantReferenceCard: [
+        { label: "Passenger Name (as on ID)", value: "Sunita Rao" },
+        { label: "Route", value: "Hyderabad → Vijayawada" },
+        { label: "Preferred Coach Class", value: "Sleeper (SL) — ₹245" },
+        { label: "Departure Preference", value: "Confirmed Morning Train" },
+      ],
+      fields: [
+        {
+          id: "passenger-name",
+          label: "Passenger Full Name",
+          kind: "text",
+          prefilledValue: "Suneeta Rao",
+          expectedValue: "Sunita Rao",
+          placeholder: "Match ID card spelling",
+        },
+        {
+          id: "coach-class",
+          label: "Coach Class & Fare",
+          kind: "select",
+          options: [
+            "Sleeper (SL) — ₹245",
+            "AC 3 Tier (3A) — ₹640",
+            "AC 2 Tier (2A) — ₹920",
+          ],
+          prefilledValue: "AC 3 Tier (3A) — ₹640",
+          expectedValue: "Sleeper (SL) — ₹245",
+        },
+      ],
+      slots: [
+        {
+          id: "train-0600",
+          label: "06:00 AM · Deccan Mail (WL 24)",
+          period: "morning",
+          available: false,
+          note: "Waitlisted (WL 24)",
+        },
+        {
+          id: "train-0715",
+          label: "07:15 AM · Godavari Express (AVL 42)",
+          period: "morning",
+          available: true,
+          note: "Confirmed seats (AVL 42)",
+        },
+        {
+          id: "train-1730",
+          label: "05:30 PM · Evening Intercity (AVL 18)",
+          period: "evening",
+          available: true,
+          note: "Evening departure",
+        },
+      ],
+      goalSlotId: "train-0715",
+      requireSummaryReview: true,
+    },
+    coach: { personaId: "calm-trainer", hintStyle: "short-simple" },
+    sourceIds: ["pib-consumer-grievances", "csbc-up-field-study"],
+    origin: "curated",
+  },
 ];
 
 export function generateFormVariant(

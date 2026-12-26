@@ -15,6 +15,7 @@ import {
 const RetryRequestSchema = z.object({
   mode: z.enum(["rewind", "fresh", "variant"]),
   rewindToEventIndex: z.number().int().min(0).optional(),
+  learningMode: z.enum(["guided", "challenge"]).optional(),
 });
 
 export async function POST(
@@ -48,10 +49,12 @@ export async function POST(
       scenarioId: saved.compiled.manifest.scenarioId,
       locale: existing.locale,
       ownerToken: token,
+      learningMode: parsed.data.learningMode ?? "challenge",
     });
     return NextResponse.json({
       mode: "variant",
       newSessionId: newSession.sessionId,
+      learningMode: newSession.learningMode,
       scenario: saved.compiled.manifest,
       activeAttempt: getActiveAttempt(newSession),
     });

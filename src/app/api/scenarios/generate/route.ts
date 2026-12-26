@@ -12,6 +12,7 @@ import { listCuratedScenarios, saveScenarioManifest } from "@/server/store";
 const GenerateRequestSchema = z.object({
   goalText: z.string().trim().min(3).max(320),
   locale: z.string().default("en-IN"),
+  difficulty: z.enum(["beginner", "intermediate"]).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -47,7 +48,11 @@ export async function POST(request: NextRequest) {
 
   if (runtime.mode === "live-sarvam") {
     try {
-      const llmResult = await generateAnyScenarioWith105B(goalText, locale);
+      const llmResult = await generateAnyScenarioWith105B(
+        goalText,
+        locale,
+        parsed.data.difficulty
+      );
       if (llmResult.status === "compiled") {
         const saved = saveScenarioManifest(llmResult.scenario.compiled.manifest);
         const res = NextResponse.json({

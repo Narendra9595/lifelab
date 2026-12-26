@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
   BookOpen,
   CheckCircle2,
   ExternalLink,
   History,
   Loader2,
+  Lock,
   RefreshCw,
   RotateCcw,
   Send,
@@ -20,15 +22,22 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatPaise, getUiCopy, LocaleCode } from "@/domain/locales";
+import { recordMasteryUpdate } from "@/domain/mastery";
 import { CredibleSource } from "@/domain/sources";
-import { AnyAction, AnyScenarioManifest, AnyState } from "@/domain/unified-engine";
-import { AttemptRecord } from "@/server/store";
+import {
+  AnyAction,
+  AnyScenarioManifest,
+  AnyState,
+  getChallengePrompt,
+} from "@/domain/unified-engine";
+import { AttemptRecord, LearningMode } from "@/server/store";
 import { LanguagePicker } from "@/components/shared/LanguagePicker";
 import { VoiceRecorderButton } from "@/components/shared/VoiceRecorderButton";
 import { CommerceSimulator } from "@/components/templates/CommerceSimulator";
 import { SafetySimulator } from "@/components/templates/SafetySimulator";
 import { FormSimulator } from "@/components/templates/FormSimulator";
 import { BankingSimulator } from "@/components/templates/BankingSimulator";
+import { MistakeReplayTimeline } from "@/components/practice/MistakeReplayTimeline";
 
 interface AttemptSummary {
   attemptId: string;
@@ -46,6 +55,7 @@ interface AttemptSummary {
 interface PracticeSessionPayload {
   sessionId: string;
   locale: LocaleCode;
+  learningMode: LearningMode;
   scenario: AnyScenarioManifest;
   steps: readonly string[];
   sources: CredibleSource[];
@@ -53,10 +63,6 @@ interface PracticeSessionPayload {
   attempts: AttemptSummary[];
 }
 
-/**
- * Quiet state-change detector: notices live risks as the user naturally uses the app
- * (without blocking interaction or lecturing up front).
- */
 function detectLiveContextualNudge(
   scenario: AnyScenarioManifest,
   state: AnyState
@@ -65,7 +71,7 @@ function detectLiveContextualNudge(
 
   if (scenario.templateId === "commerce-order-v1" && state.kind === "commerce-order-v1") {
     if (state.data.totals.grandTotalPaise > scenario.variables.maxTotalPaise) {
-      return `Your current total (${formatPaise(state.data.totals.grandTotalPaise)}) is above the ${formatPaise(scenario.variables.maxTotalPaise)} budget — check quantities in Cart.`;
+      return `Your current total (${formatPaise(state.data.totals.grandTotalPaise)}) exceeds the ${formatPaise(scenario.variables.maxTotalPaise)} budget — check quantities in Cart.`;
     }
   }
 
@@ -85,7 +91,7 @@ function detectLiveContextualNudge(
   if (scenario.templateId === "appointment-booking-v1" && state.kind === "appointment-booking-v1") {
     const slot = scenario.variables.slots.find((s) => s.id === state.data.selectedSlotId);
     if (slot && !slot.available) {
-      return `"${slot.label}" is already booked. Pick an open slot to avoid a conflict.`;
+      return `"${slot.label}" is unavailable or waitlisted. Choose an open slot to avoid a conflict.`;
     }
   }
 
@@ -94,7 +100,7 @@ function detectLiveContextualNudge(
       (o) => o.id === state.data.selectedOptionId
     );
     if (opt && opt.category.startsWith("unsafe")) {
-      return "Pause before confirming — inspect the contact profile and attachment details first.";
+      return "Pause before confirming — inspect the contact info and message attachment first.";
     }
   }
 
@@ -108,7 +114,6 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  // Contextual AI Tutor & Voice-to-Voice state
   const [coachQuestion, setCoachQuestion] = useState("");
   const [askingCoach, setAskingCoach] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -116,7 +121,6 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
   const [audioStatus, setAudioStatus] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Live localized task goal
   const [localizedTaskPrompt, setLocalizedTaskPrompt] = useState<string | null>(null);
   const [translatingLesson, setTranslatingLesson] = useState(false);
 
@@ -269,17 +273,31 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
         action.type === "SUBMIT_FORM" ||
         action.type === "CONFIRM_TRANSFER";
 
-      if (
-        isSubmit &&
-        autoSpeak &&
-        json.activeAttempt.replay.hasMistake &&
-        json.activeAttempt.replay.coachingTakeaway
-      ) {
-        void handleSpeakText(
-          json.activeAttempt.replay.coachingTakeaway,
-          "replay",
-          nextPayload.locale
-        );
+      if (isSubmit) {
+        recordMasteryUpdate({
+          scenarioId: nextPayload.scenario.scenarioId,
+          title: nextPayload.scenario.title,
+          templateId: nextPayload.scenario.templateId,
+          locale: nextPayload.locale,
+          learningMode: nextPayload.learningMode,
+          scorePercent: json.activeAttempt.evaluation.scorePercent,
+          passed: json.activeAttempt.evaluation.passed,
+          attemptsCount: nextPayload.attempts.length,
+          hadRewind: json.activeAttempt.branchedFromEventIndex !== null && json.activeAttempt.evaluation.passed,
+          sessionId: nextPayload.sessionId,
+        });
+
+        if (
+          autoSpeak &&
+          json.activeAttempt.replay.hasMistake &&
+          json.activeAttempt.replay.coachingTakeaway
+        ) {
+          void handleSpeakText(
+            json.activeAttempt.replay.coachingTakeaway,
+            "replay",
+            nextPayload.locale
+          );
+        }
       }
     } catch {
       setError("Connection issue — please try that action again.");
@@ -329,7 +347,11 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
     }
   };
 
-  const handleRetryMode = async (mode: "rewind" | "fresh" | "variant", rewindIndex?: number) => {
+  const handleRetryMode = async (
+    mode: "rewind" | "fresh" | "variant",
+    rewindIndex?: number,
+    variantLearningMode?: LearningMode
+  ) => {
     if (!data || busyAction) return;
     stopAudio();
     setBusyAction(true);
@@ -338,7 +360,11 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
       const res = await fetch(`/api/sessions/${sessionId}/retry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, rewindToEventIndex: rewindIndex }),
+        body: JSON.stringify({
+          mode,
+          rewindToEventIndex: rewindIndex,
+          learningMode: variantLearningMode,
+        }),
       });
       const json = (await res.json()) as {
         newSessionId?: string;
@@ -383,6 +409,11 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
       body: JSON.stringify({ locale: nextLocale }),
     }).catch(() => {});
 
+    const basePrompt =
+      data.learningMode === "challenge"
+        ? getChallengePrompt(data.scenario)
+        : data.scenario.variables.taskPrompt;
+
     if (nextLocale === data.scenario.locale) {
       setLocalizedTaskPrompt(null);
       return;
@@ -394,7 +425,7 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          texts: [data.scenario.variables.taskPrompt],
+          texts: [basePrompt],
           sourceLocale: data.scenario.locale,
           targetLocale: nextLocale,
         }),
@@ -446,12 +477,20 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
     );
   }
 
-  const { scenario, activeAttempt, attempts, locale, sources } = data;
+  const { scenario, activeAttempt, attempts, locale, sources, learningMode } = data;
   const { state, evaluation, replay } = activeAttempt;
   const isSubmitted = state.data.submitted;
+  const isChallenge = learningMode === "challenge";
   const copy = getUiCopy(locale);
-  const taskPromptDisplay = localizedTaskPrompt ?? scenario.variables.taskPrompt;
-  const liveNudge = detectLiveContextualNudge(scenario, state);
+
+  const rawObjective = isChallenge
+    ? getChallengePrompt(scenario)
+    : scenario.variables.taskPrompt;
+  const taskPromptDisplay = localizedTaskPrompt ?? rawObjective;
+
+  // In Independent Challenge mode, suppress live nudges before submission so the learner acts independently
+  const liveNudge = !isChallenge ? detectLiveContextualNudge(scenario, state) : null;
+  const tutorLockedBeforeSubmit = isChallenge && !isSubmitted;
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--surface-canvas)]">
@@ -473,9 +512,20 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
               <span>{copy.backHome}</span>
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold text-[var(--ink-primary)] sm:text-base">
-                {scenario.title}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-sm font-semibold text-[var(--ink-primary)] sm:text-base">
+                  {scenario.title}
+                </h1>
+                <span
+                  className={`rounded-[var(--radius-sm)] border px-2 py-0.5 text-[11px] font-medium ${
+                    isChallenge
+                      ? "border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  {isChallenge ? "Independent Challenge" : "Guided Practice"}
+                </span>
+              </div>
               <p className="text-xs text-[var(--ink-muted)]">
                 Attempt #{activeAttempt.attemptNumber}
                 {activeAttempt.branchedFromEventIndex !== null
@@ -505,7 +555,7 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1 max-w-3xl">
               <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent-primary)]">
-                <span>Scenario objective</span>
+                <span>{isChallenge ? "Independent challenge brief" : "Practice objective"}</span>
                 {translatingLesson && (
                   <span className="text-[var(--ink-muted)]">· Translating…</span>
                 )}
@@ -534,7 +584,7 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
           </div>
         </section>
 
-        {/* Post-submission Mistake Replay & Deterministic Verification */}
+        {/* Post-submission Visual Mistake Replay Timeline & Deterministic Verification */}
         {isSubmitted && (
           <section
             aria-live="polite"
@@ -554,13 +604,15 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
                 <div>
                   <h2 className="text-lg font-semibold text-[var(--ink-primary)]">
                     {evaluation.passed
-                      ? "Completed accurately — every verification check passed"
-                      : "Mistake caught safely — review the step and rewind"}
+                      ? isChallenge
+                        ? "Independent Challenge mastered — zero hints!"
+                        : "Guided Practice verified — every check passed"
+                      : "Mistake caught safely — inspect the timeline & rewind"}
                   </h2>
                   <p className="mt-0.5 text-sm text-[var(--ink-secondary)]">
                     {evaluation.passed
-                      ? `${evaluation.totalCount} of ${evaluation.totalCount} deterministic checks verified on Attempt #${activeAttempt.attemptNumber}.`
-                      : `${evaluation.passedCount} of ${evaluation.totalCount} checks passed. No real money or personal data was affected.`}
+                      ? `${evaluation.totalCount} of ${evaluation.totalCount} deterministic checks passed on Attempt #${activeAttempt.attemptNumber}.`
+                      : `${evaluation.passedCount} of ${evaluation.totalCount} checks passed. Nothing real was risked — inspect the exact step below.`}
                   </p>
                 </div>
               </div>
@@ -574,77 +626,18 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
             </div>
 
             {!evaluation.passed && replay.hasMistake && (
-              <div className="rounded-[var(--radius-md)] border border-[var(--status-fail-border)] bg-[var(--status-fail-soft)] p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--status-fail)]">
-                    Mistake Replay · Step {replay.mistakeEventIndex + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSpeakText(replay.coachingTakeaway, "replay")}
-                    disabled={speakingId !== null}
-                    className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium min-h-[32px] cursor-pointer"
-                  >
-                    <Volume2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    <span>{speakingId === "replay" ? "Speaking…" : "Hear explanation"}</span>
-                  </button>
-                </div>
-
-                <p className="text-sm font-medium text-[var(--ink-primary)]">
-                  Action recorded: {replay.actionDescription}
-                </p>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
-                    <span className="block text-xs font-medium text-[var(--status-pass)]">
-                      Expected state
-                    </span>
-                    <span className="mt-0.5 block text-sm text-[var(--ink-primary)]">
-                      {replay.expectedCondition}
-                    </span>
-                  </div>
-                  <div className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
-                    <span className="block text-xs font-medium text-[var(--status-fail)]">
-                      Observed state
-                    </span>
-                    <span className="mt-0.5 block text-sm text-[var(--ink-primary)]">
-                      {replay.observedCondition}
-                    </span>
-                  </div>
-                </div>
-
-                {replay.stateChangeNote && (
-                  <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                    {replay.stateChangeNote}
-                  </p>
-                )}
-
-                <p className="text-sm text-[var(--ink-primary)]">{replay.coachingTakeaway}</p>
-
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => handleRetryMode("rewind", replay.rewindToEventIndex)}
-                    className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium cursor-pointer"
-                  >
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    <span>Rewind to Step {replay.rewindToEventIndex + 1}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => handleRetryMode("fresh")}
-                    className="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium cursor-pointer"
-                  >
-                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    <span>{copy.retryFresh}</span>
-                  </button>
-                </div>
-              </div>
+              <MistakeReplayTimeline
+                events={activeAttempt.events}
+                replay={replay}
+                scenario={scenario}
+                busy={busyAction}
+                speakingId={speakingId}
+                onSpeak={(text, id) => void handleSpeakText(text, id)}
+                onRewind={(idx) => void handleRetryMode("rewind", idx)}
+              />
             )}
 
-            {/* Deterministic Rule Breakdown */}
+            {/* Deterministic Checks Breakdown */}
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {evaluation.checks.map((check) => (
                 <div
@@ -665,11 +658,12 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
               ))}
             </div>
 
+            {/* Attempt Improvement Comparison */}
             {attempts.length > 1 && (
               <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
                   <History className="h-4 w-4 text-[var(--accent-primary)]" />
-                  <span>Attempt comparison</span>
+                  <span>Progress across attempts</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {attempts.map((att) => (
@@ -694,30 +688,47 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
               </div>
             )}
 
-            {evaluation.passed && (
-              <div className="flex flex-wrap gap-2.5">
+            {/* Next Step Actions */}
+            <div className="flex flex-wrap gap-2.5">
+              {evaluation.passed ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => handleRetryMode("variant", undefined, "challenge")}
+                    className="btn-primary inline-flex items-center gap-2 px-5 py-2 text-sm font-medium cursor-pointer"
+                  >
+                    <Award className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {isChallenge
+                        ? "Try another unseen Challenge variant"
+                        : "Prove Mastery: Independent Challenge (Unseen Variant)"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/")}
+                    className="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm font-medium cursor-pointer"
+                  >
+                    <span>{copy.backHome}</span>
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   disabled={busyAction}
-                  onClick={() => handleRetryMode("variant")}
-                  className="btn-primary inline-flex items-center gap-2 px-5 py-2 text-sm font-medium cursor-pointer"
+                  onClick={() => handleRetryMode("fresh")}
+                  className="btn-secondary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium cursor-pointer"
                 >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span>{copy.tryVariant}</span>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{copy.retryFresh}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => router.push("/")}
-                  className="btn-secondary inline-flex items-center gap-2 px-5 py-2 text-sm font-medium cursor-pointer"
-                >
-                  <span>{copy.backHome}</span>
-                </button>
-              </div>
-            )}
+              )}
+            </div>
           </section>
         )}
 
-        {/* Main Workspace: Left Realistic Software App (8 cols) + Right Contextual AI Tutor (4 cols) */}
+        {/* Main Workspace: Left Realistic App (8 cols) + Right Contextual AI Tutor (4 cols) */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
           <div className="lg:col-span-8">
             {scenario.templateId === "commerce-order-v1" && state.kind === "commerce-order-v1" && (
@@ -768,8 +779,13 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
                 <div>
                   <h2 className="text-sm font-semibold text-[var(--ink-primary)]">AI Tutor</h2>
                   <p className="text-xs text-[var(--ink-muted)]">
-                    Observes app state · {activeAttempt.hintCount} hint
-                    {activeAttempt.hintCount === 1 ? "" : "s"}
+                    {isChallenge
+                      ? isSubmitted
+                        ? "Post-challenge feedback active"
+                        : "Paused during Independent Challenge"
+                      : `Observes live state · ${activeAttempt.hintCount} hint${
+                          activeAttempt.hintCount === 1 ? "" : "s"
+                        }`}
                   </p>
                 </div>
 
@@ -792,141 +808,155 @@ export function PracticeClient({ sessionId }: { sessionId: string }) {
                 </button>
               </div>
 
-              {/* Automatic Live State-Change Nudge (only appears when actual state reveals a risk) */}
-              {liveNudge && (
-                <div className="rounded-[var(--radius-md)] border border-[var(--status-warn-border)] bg-[var(--status-warn-soft)] p-3.5 space-y-2 text-xs">
-                  <p className="font-semibold text-[var(--status-warn)]">Contextual notice</p>
-                  <p className="text-[var(--ink-primary)] leading-relaxed">{liveNudge}</p>
-                  <button
-                    type="button"
-                    disabled={askingCoach}
-                    onClick={() => handleAskCoach("Explain why this step might be a mistake.")}
-                    className="font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
-                  >
-                    Ask AI Tutor to explain →
-                  </button>
-                </div>
-              )}
-
-              {/* Voice-to-Voice Control */}
-              <div className="space-y-2">
-                <VoiceRecorderButton
-                  locale={locale}
-                  label="Talk to Tutor"
-                  stopLabel="Stop & hear reply"
-                  variant="primary"
-                  fullWidth
-                  disabled={askingCoach}
-                  onTranscript={(text) => {
-                    setAudioStatus(`Heard: "${text}"`);
-                    void handleAskCoach(text, { autoSpeakReply: true });
-                  }}
-                  onError={(msg) => setAudioStatus(msg)}
-                />
-
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={askingCoach}
-                    onClick={() => handleAskCoach("")}
-                    className="text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
-                  >
-                    {askingCoach ? "Thinking…" : "Need a quick hint?"}
-                  </button>
-
-                  {speakingId && (
-                    <button
-                      type="button"
-                      onClick={stopAudio}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--status-fail)] cursor-pointer"
-                    >
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>Stop voice</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Conversation Thread */}
-              <div className="space-y-2.5 max-h-[280px] overflow-y-auto pr-0.5">
-                {activeAttempt.coachMessages.length === 0 ? (
-                  <p className="rounded-[var(--radius-md)] bg-[var(--surface-canvas)] p-3.5 text-xs text-[var(--ink-muted)] leading-relaxed">
-                    Use the simulated app naturally. Your tutor watches state changes quietly and
-                    helps whenever you ask or make a mistake.
+              {tutorLockedBeforeSubmit ? (
+                <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-4 space-y-2 text-xs text-[var(--ink-secondary)]">
+                  <div className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+                    <Lock className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    <span>Independent Challenge active</span>
+                  </div>
+                  <p className="leading-relaxed">
+                    Complete the simulated task on your own first. Your AI Tutor will automatically
+                    unlock full visual replay and multilingual voice feedback once you submit.
                   </p>
-                ) : (
-                  activeAttempt.coachMessages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`rounded-[var(--radius-md)] p-3 text-xs space-y-1.5 ${
-                        msg.role === "coach"
-                          ? "border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[var(--ink-primary)]"
-                          : "bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] ml-5"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[var(--ink-muted)]">
-                          {msg.role === "coach"
-                            ? msg.source === "sarvam-105b"
-                              ? "Tutor · Sarvam 105B"
-                              : "Tutor"
-                            : "You"}
-                        </span>
-                        {msg.role === "coach" && (
-                          <button
-                            type="button"
-                            onClick={() => handleSpeakText(msg.text, msg.id)}
-                            disabled={speakingId !== null}
-                            className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
-                          >
-                            <Volume2 className="h-3 w-3" />
-                            <span>{speakingId === msg.id ? "Playing…" : "Listen"}</span>
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-sm leading-relaxed">{msg.text}</p>
+                </div>
+              ) : (
+                <>
+                  {/* Automatic Live State-Change Nudge (Guided Practice only) */}
+                  {liveNudge && (
+                    <div className="rounded-[var(--radius-md)] border border-[var(--status-warn-border)] bg-[var(--status-warn-soft)] p-3.5 space-y-2 text-xs">
+                      <p className="font-semibold text-[var(--status-warn)]">Contextual notice</p>
+                      <p className="text-[var(--ink-primary)] leading-relaxed">{liveNudge}</p>
+                      <button
+                        type="button"
+                        disabled={askingCoach}
+                        onClick={() => handleAskCoach("Explain why this step might be a mistake.")}
+                        className="font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        Ask AI Tutor to explain →
+                      </button>
+                    </div>
+                  )}
 
-                      {msg.prismTriage && (
-                        <p className="border-t border-[var(--border-subtle)] pt-1.5 text-[11px] text-[var(--ink-muted)]">
-                          Sarvam Prism signal: {msg.prismTriage.primaryGap} (
-                          {Math.round(msg.prismTriage.primaryGapConfidence * 100)}%) · coaching
-                          signal only
-                        </p>
+                  {/* Voice-to-Voice Control */}
+                  <div className="space-y-2">
+                    <VoiceRecorderButton
+                      locale={locale}
+                      label="Talk to Tutor"
+                      stopLabel="Stop & hear reply"
+                      variant="primary"
+                      fullWidth
+                      disabled={askingCoach}
+                      onTranscript={(text) => {
+                        setAudioStatus(`Heard: "${text}"`);
+                        void handleAskCoach(text, { autoSpeakReply: true });
+                      }}
+                      onError={(msg) => setAudioStatus(msg)}
+                    />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={askingCoach}
+                        onClick={() => handleAskCoach("")}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>{askingCoach ? "Thinking…" : "Need a quick hint?"}</span>
+                      </button>
+
+                      {speakingId && (
+                        <button
+                          type="button"
+                          onClick={stopAudio}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--status-fail)] cursor-pointer"
+                        >
+                          <Square className="h-3 w-3 fill-current" />
+                          <span>Stop voice</span>
+                        </button>
                       )}
                     </div>
-                  ))
-                )}
-              </div>
+                  </div>
 
-              {audioStatus && (
-                <p className="text-xs text-[var(--ink-muted)]">{audioStatus}</p>
+                  {/* Conversation Thread */}
+                  <div className="space-y-2.5 max-h-[280px] overflow-y-auto pr-0.5">
+                    {activeAttempt.coachMessages.length === 0 ? (
+                      <p className="rounded-[var(--radius-md)] bg-[var(--surface-canvas)] p-3.5 text-xs text-[var(--ink-muted)] leading-relaxed">
+                        Interact with the simulated app naturally. Your tutor watches state changes
+                        and helps whenever you ask or make a mistake.
+                      </p>
+                    ) : (
+                      activeAttempt.coachMessages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`rounded-[var(--radius-md)] p-3 text-xs space-y-1.5 ${
+                            msg.role === "coach"
+                              ? "border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[var(--ink-primary)]"
+                              : "bg-[var(--accent-primary-soft)] text-[var(--ink-primary)] ml-5"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-[var(--ink-muted)]">
+                              {msg.role === "coach"
+                                ? msg.source === "sarvam-105b"
+                                  ? "Tutor · Sarvam 105B"
+                                  : "Tutor"
+                                : "You"}
+                            </span>
+                            {msg.role === "coach" && (
+                              <button
+                                type="button"
+                                onClick={() => handleSpeakText(msg.text, msg.id)}
+                                disabled={speakingId !== null}
+                                className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                              >
+                                <Volume2 className="h-3 w-3" />
+                                <span>{speakingId === msg.id ? "Playing…" : "Listen"}</span>
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-sm leading-relaxed">{msg.text}</p>
+
+                          {msg.prismTriage && (
+                            <p className="border-t border-[var(--border-subtle)] pt-1.5 text-[11px] text-[var(--ink-muted)]">
+                              Sarvam Prism signal: {msg.prismTriage.primaryGap} (
+                              {Math.round(msg.prismTriage.primaryGapConfidence * 100)}%) · advisory
+                              only
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {audioStatus && <p className="text-xs text-[var(--ink-muted)]">{audioStatus}</p>}
+
+                  {/* Text input */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (coachQuestion.trim()) handleAskCoach(coachQuestion);
+                    }}
+                    className="flex gap-2 border-t border-[var(--border-subtle)] pt-3"
+                  >
+                    <input
+                      type="text"
+                      value={coachQuestion}
+                      onChange={(e) => setCoachQuestion(e.target.value)}
+                      placeholder="Ask your tutor…"
+                      maxLength={240}
+                      className="flex-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--ink-primary)] min-h-[40px]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={askingCoach || !coachQuestion.trim()}
+                      aria-label="Send question"
+                      className="btn-secondary inline-flex items-center justify-center px-3 min-h-[40px] cursor-pointer"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                </>
               )}
-
-              {/* Text input */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (coachQuestion.trim()) handleAskCoach(coachQuestion);
-                }}
-                className="flex gap-2 border-t border-[var(--border-subtle)] pt-3"
-              >
-                <input
-                  type="text"
-                  value={coachQuestion}
-                  onChange={(e) => setCoachQuestion(e.target.value)}
-                  placeholder="Ask your tutor…"
-                  maxLength={240}
-                  className="flex-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-2 text-sm text-[var(--ink-primary)] min-h-[40px]"
-                />
-                <button
-                  type="submit"
-                  disabled={askingCoach || !coachQuestion.trim()}
-                  aria-label="Send question"
-                  className="btn-secondary inline-flex items-center justify-center px-3 min-h-[40px] cursor-pointer"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
-              </form>
             </div>
 
             {/* Quiet Source Reference */}

@@ -14,6 +14,7 @@ import { triageLearnerWithPrism } from "../src/integrations/sarvam/prism";
 import { translateWithSarvam } from "../src/integrations/sarvam/translate";
 import { synthesizeWithBulbul } from "../src/integrations/sarvam/tts";
 import { transcribeWithSaaras } from "../src/integrations/sarvam/speech";
+import { parseDocumentWithSarvamDocAI } from "../src/integrations/sarvam/document";
 
 // Load .env.local manually if running via tsx
 const envLocalPath = path.join(process.cwd(), ".env.local");
@@ -96,6 +97,23 @@ async function run() {
     estimatedSeconds: 4,
   });
   console.log("   Saaras v4 result:", stt.transcript, `(lang: ${stt.detectedLanguage})`);
+
+  console.log("\n6) Testing Sarvam Document AI (/doc-ai/v1/job/parse) on sample scholarship PDF...");
+  const samplePdfPath = path.join(process.cwd(), "public", "samples", "sample-scholarship-form.pdf");
+  const pdfBuf = fs.readFileSync(samplePdfPath);
+  const parsedDoc = await parseDocumentWithSarvamDocAI({
+    fileBuffer: pdfBuf,
+    filename: "sample-scholarship-form.pdf",
+    mimeType: "application/pdf",
+    language: "en-IN",
+  });
+  console.log(
+    "   Document AI result:",
+    `pages=${parsedDoc.pagesProcessed}`,
+    `cached=${parsedDoc.cached}`,
+    "snippet:",
+    parsedDoc.extractedText.replace(/\s+/g, " ").slice(0, 90)
+  );
 
   const ledger = getUsageLedger();
   console.log("\nEstimated total credits used so far (INR):", ledger.totalEstimatedCreditsInr);

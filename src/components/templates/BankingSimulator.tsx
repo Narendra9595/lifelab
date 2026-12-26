@@ -240,6 +240,33 @@ export function BankingSimulator({
                   className="w-full bg-transparent text-2xl font-semibold tabular-nums text-[var(--ink-primary)] focus:outline-none min-h-[44px]"
                 />
               </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[100, 450, 500, 1280].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={state.submitted || busy}
+                    onClick={() => {
+                      setRupeeInput(String(preset));
+                      commitAmount(String(preset));
+                    }}
+                    className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] cursor-pointer"
+                  >
+                    ₹{preset}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={state.submitted || busy}
+                  onClick={() => {
+                    setRupeeInput("");
+                    commitAmount("0");
+                  }}
+                  className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
               <p
                 className={`text-xs ${
                   projectedBalance < 0 ? "text-[var(--status-fail)] font-medium" : "text-[var(--ink-muted)]"

@@ -46,11 +46,14 @@ export interface AttemptRecord {
   coachMessages: CoachMessage[];
 }
 
+export type LearningMode = "guided" | "challenge";
+
 export interface PracticeSession {
   sessionId: string;
   ownerToken: string;
   scenarioId: string;
   locale: LocaleCode;
+  learningMode: LearningMode;
   createdAt: string;
   activeAttemptId: string;
   attempts: AttemptRecord[];
@@ -172,6 +175,7 @@ export function createPracticeSession(input: {
   scenarioId: string;
   locale: LocaleCode;
   ownerToken: string;
+  learningMode?: LearningMode;
 }): PracticeSession {
   const scenario = getCompiledScenarioById(input.scenarioId);
   if (!scenario) {
@@ -185,6 +189,7 @@ export function createPracticeSession(input: {
     ownerToken: input.ownerToken,
     scenarioId: input.scenarioId,
     locale: input.locale,
+    learningMode: input.learningMode ?? "guided",
     createdAt: new Date().toISOString(),
     activeAttemptId: firstAttempt.attemptId,
     attempts: [firstAttempt],

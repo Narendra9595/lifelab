@@ -462,3 +462,39 @@ export function getStateMeta(state: AnyState): { submitted: boolean; stepCount: 
     stepCount: state.data.stepCount,
   };
 }
+
+/**
+ * Generates an authentic, non-spoiler task prompt for Independent Challenge mode
+ * so learners prove real skill mastery without being told the traps up front.
+ */
+export function getChallengePrompt(manifest: AnyScenarioManifest): string {
+  switch (manifest.templateId) {
+    case "commerce-order-v1": {
+      const items = manifest.variables.goalItems
+        .map((gi) => {
+          const p = manifest.variables.products.find((x) => x.id === gi.id);
+          return `${gi.quantity} × ${p?.label ?? gi.id}`;
+        })
+        .join(", ");
+      const addr =
+        manifest.variables.addresses.find((a) => a.id === manifest.variables.goalAddressId)
+          ?.label ?? manifest.variables.goalAddressId;
+      return `Independent Challenge: Order ${items} to ${addr} within ${formatPaise(
+        manifest.variables.maxTotalPaise
+      )}. Complete checkout independently with zero hints.`;
+    }
+    case "banking-transfer-v1": {
+      const payee = manifest.variables.payees.find(
+        (p) => p.id === manifest.variables.goalPayeeId
+      );
+      return `Independent Challenge: Transfer ${formatPaise(
+        manifest.variables.goalAmountPaise
+      )} to ${payee?.name ?? "your verified recipient"}. Verify everything yourself before confirming.`;
+    }
+    case "messaging-safety-v1":
+      return `Independent Challenge: Handle the incoming conversation in ${manifest.variables.appTitle} safely and independently without hints.`;
+    case "appointment-booking-v1":
+      return `Independent Challenge: Complete and submit the ${manifest.variables.portalName} application accurately using your sample reference sheet without hints.`;
+  }
+}
+

@@ -33,6 +33,7 @@ export async function GET(
   return NextResponse.json({
     sessionId: session.sessionId,
     locale: session.locale,
+    learningMode: session.learningMode ?? "guided",
     scenario: entry.compiled.manifest,
     steps: entry.compiled.steps,
     sources: getSourcesByIds(entry.compiled.manifest.sourceIds),

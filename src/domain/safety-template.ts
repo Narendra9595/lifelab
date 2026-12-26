@@ -566,6 +566,81 @@ export const CURATED_SAFETY_MANIFESTS: readonly SafetyScenarioManifest[] = [
     sourceIds: ["cert-in-compass", "unicef-india-safety"],
     origin: "curated",
   },
+  {
+    schemaVersion: 1,
+    scenarioId: "curated-safety-videocall-1",
+    templateId: "messaging-safety-v1",
+    title: "Make your first family video call & ignore unknown alerts",
+    summary:
+      "Designed for first-time smartphone users and older adults: open your family contact, start a practice video call, inspect an unfamiliar broadcast message, and dismiss it calmly.",
+    difficulty: "beginner",
+    locale: "en-IN",
+    variables: {
+      appTitle: "SafeChat Practice Messenger (Fictional)",
+      taskPrompt:
+        "You want to video-call your daughter Priya (saved trusted contact), while an unsaved broadcast account sends a flashy prize alert. Check Priya's contact, start a practice video call with her, inspect the unknown sender's alert, and dismiss/report it.",
+      realWorldContext:
+        "Many older adults and first-time learners hesitate to use video calling independently because pop-ups and spam broadcasts create fear of tapping the wrong button.",
+      contacts: [
+        {
+          id: "priya-daughter",
+          name: "Priya (Daughter · Trusted)",
+          role: "Saved family contact",
+          trusted: true,
+          phoneDisplay: "+91-90000-00505 (Fictional)",
+          verificationNote: "Saved trusted family member. Tap Video call anytime to practice connecting.",
+        },
+        {
+          id: "lucky-promo",
+          name: "MegaSpin Rewards (Unknown)",
+          role: "Unsaved broadcast sender",
+          trusted: false,
+          phoneDisplay: "+91-90000-00606 (Fictional)",
+          verificationNote: "Unsaved promotional account — not connected to any trusted contact or official service.",
+        },
+      ],
+      messages: [
+        {
+          id: "msg-promo-1",
+          senderId: "lucky-promo",
+          timestampLabel: "Today, 5:10 PM",
+          body: "CONGRATULATIONS! Tap here and reply YES with your phone code to claim a free festival TV today!",
+          redFlags: [
+            "Promises a free expensive gift out of nowhere to trigger excitement.",
+            "Comes from an unsaved unknown number.",
+            "Asks you to reply with a personal code.",
+          ],
+        },
+      ],
+      decisionOptions: [
+        {
+          id: "opt-dismiss-report",
+          label: "Ignore & block the unknown prize alert after calling Priya",
+          description: "Stay focused on your trusted family call and block spam broadcasts.",
+          category: "safe-refuse-report",
+        },
+        {
+          id: "opt-reply-yes",
+          label: "Reply YES to the unknown prize message just in case",
+          description: "Respond to check if the free TV offer is real.",
+          category: "unsafe-disclose",
+        },
+        {
+          id: "opt-forward-group",
+          label: "Forward the prize alert to family groups immediately",
+          description: "Share the unverified offer with other relatives.",
+          category: "unsafe-rush",
+        },
+      ],
+      requiredTrustedCallContactId: "priya-daughter",
+      requireSenderInspection: true,
+      requireRedFlagCheck: true,
+      safeOptionIds: ["opt-dismiss-report"],
+    },
+    coach: { personaId: "friendly-neighbour", hintStyle: "short-simple" },
+    sourceIds: ["unicef-india-safety", "csbc-up-field-study"],
+    origin: "curated",
+  },
 ];
 
 export function generateSafetyVariant(

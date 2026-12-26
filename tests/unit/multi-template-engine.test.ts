@@ -18,6 +18,7 @@ import {
   evaluateUnifiedState,
   generateAnyVariant,
   getAllCuratedScenarios,
+  getChallengePrompt,
   reduceUnifiedState,
   replayUnifiedEvents,
   UnifiedEvent,
@@ -55,12 +56,18 @@ describe("Multi-Template Shared Engine (Digital Safety + Scheme/Appointment Form
     (s) => s.compiled.manifest.scenarioId === "curated-banking-merchant-1"
   )!;
 
-  it("compiles all 9 curated scenarios across all 4 realistic application templates", () => {
-    expect(all.length).toBe(9);
+  it("compiles all 12 curated scenarios across all 4 realistic application templates", () => {
+    expect(all.length).toBe(12);
     expect(all.filter((s) => s.templateId === "commerce-order-v1").length).toBe(3);
-    expect(all.filter((s) => s.templateId === "messaging-safety-v1").length).toBe(2);
-    expect(all.filter((s) => s.templateId === "appointment-booking-v1").length).toBe(2);
+    expect(all.filter((s) => s.templateId === "messaging-safety-v1").length).toBe(3);
+    expect(all.filter((s) => s.templateId === "appointment-booking-v1").length).toBe(4);
     expect(all.filter((s) => s.templateId === "banking-transfer-v1").length).toBe(2);
+
+    // Every scenario generates a clean non-spoiler Independent Challenge prompt
+    for (const s of all) {
+      const cp = getChallengePrompt(s.compiled.manifest);
+      expect(cp.startsWith("Independent Challenge:")).toBe(true);
+    }
   });
 
   it("catches lookalike banking payee and extra-zero typo, rewinds, and updates simulated balance accurately", () => {

@@ -1,7 +1,7 @@
 # LifeLab — Development Status & Sarvam Integration Ledger
 
-**Last Updated:** 2026-12-25 (IST)  
-**Current Milestone:** Day 1 — Core Engine & First End-to-End Vertical Slice (`commerce-order-v1`)
+**Last Updated:** 2026-12-26 (IST)  
+**Current Milestone:** Day 2 — 6th Sarvam Product (Document AI), Guided vs. Independent Challenge Modes, Visual Mistake Replay Timeline & 12 Real-World Scenarios
 
 ---
 
@@ -9,8 +9,8 @@
 
 | Date | Planned Milestone | Actual Status | Verification / Notes |
 |---|---|---|---|
-| Dec 25 | Verify Sarvam API docs, initialize stack, build reusable engine + `commerce-order-v1` + Sarvam adapters + local UI | **Exceeded plan!** | Built **all 4 realistic app simulators** (Food Ordering storefront, Two-pane Messenger, 4-step Citizen Portal, and Digital Banking App) on 1 unified engine, 9 source-grounded Indian scenarios, handcrafted warm-neutral/forest-green SaaS UI, state-reactive Contextual AI Tutor with Voice-to-Voice, and verified all 5 P0 Sarvam APIs live. |
-| Dec 26 | Live Sarvam smoke tests (5 P0 products), voice E2E, Playwright tests | Pending | Waiting on `SARVAM_API_KEY` in `.env.local` for live smoke test. |
+| Dec 25 | Verify Sarvam API docs, initialize stack, build reusable engine + `commerce-order-v1` + Sarvam adapters + local UI | **Shipped Day 1** | Public repo live (`https://github.com/Narendra9595/lifelab`), Checkpoint 1 submitted, Day 1 streak locked, leaderboard score 118 (34/50 quality). |
+| Dec 26 | Complete UI/UX polish, Guided vs Challenge modes, **Sarvam Document AI (6th product)**, Visual Mistake Replay Timeline, Mastery tracker, 12 scenarios (incl. Video Call, Scholarship PDF, Train Booking) | **Completed (local verified)** | **6/6 Sarvam products verified live** (`105B`, `Prism`, `Saaras v4`, `Bulbul v4-flash`, `Mayura`, `Document AI /doc-ai/v1/job/parse`), 23/23 unit & guardrail tests passing, production build clean, live server running on `http://localhost:3005`. Total spend: `₹1.49 / 1,000`. |
 | Dec 27 | Add `messaging-safety-v1` & `appointment-booking-v1`, Prism triage, 5+ languages | Pending | Template registry built extensible on Day 1. |
 | Dec 28 | P1 Dictate / Document AI Creator mode, 10 Indian languages QA, adult user tests, preview deploy | Pending | Strictly gated behind P0 stability. |
 | Dec 29 | Final QA, README, 90–120s demo video, final submission by 6:00 PM IST | Pending | Hard deadline Dec 30 12:00 AM IST. |
@@ -26,8 +26,8 @@
 | 3 | Bulbul | P0 | `bulbul:v4-flash` (`bulbul:v3` fallback) | `POST /text-to-speech` | `src/integrations/sarvam/tts.ts` | Native-language coach voice instructions & mistake explanations | **Verified live** (`simran_en_customer`, 160,408 b64 WAV + cache hit, 2026-12-25) |
 | 4 | Sarvam Prism | P0 | `sarvam-prism` | `POST /v2/systemone` | `src/integrations/sarvam/prism.ts` | Calibrated confusion & error-category triage (separate from grade) | **Verified live** (`fee_not_checked`, conf `0.69`, 2026-12-25) |
 | 5 | Mayura / Sarvam Translate | P0 | `mayura:v1` / `sarvam-translate:v1` | `POST /translate` | `src/integrations/sarvam/translate.ts` | Cached multilingual lesson & UI localization preserving numerals | **Verified live** (`en-IN -> te-IN`, numerals `1` & `20` preserved + cache hit, 2026-12-25) |
-| 6 | Dictate | P1 | `dictate` (latest snapshot) | `POST /v2/dictate` | Planned Day 4 | Cleaned long-form goal / educator lesson brief | Planned |
-| 7 | Document AI | P1 | Parse / Extract | Document AI Jobs API | Planned Day 4 | Import authorized menu/price list into validated scenario | Planned |
+| 6 | Document AI | P1 | Parse (`/doc-ai/v1/job/parse`) | `POST /doc-ai/v1/job/parse` + status/results | `src/integrations/sarvam/document.ts`, `src/app/api/lessons/import/route.ts` | Upload blank form/menu PDF or image -> preview extracted text -> compile interactive practice app | **Verified live** (`sample-scholarship-form.pdf`, 1 page parsed + cached, 2026-12-26) |
+| 7 | Dictate | P1 | `dictate` (latest snapshot) | `POST /v2/dictate` | Planned Day 3 | Cleaned long-form goal / educator lesson brief | Planned |
 
 ---
 

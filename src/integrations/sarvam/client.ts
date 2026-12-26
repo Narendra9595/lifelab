@@ -7,6 +7,7 @@ export type SarvamProductKey =
   | "bulbul"
   | "sarvam-prism"
   | "translate"
+  | "doc-ai"
   | "dictate";
 
 export interface ProductUsageBucket {
@@ -47,6 +48,7 @@ function defaultLedger(): UsageLedger {
       bulbul: empty(),
       "sarvam-prism": empty(),
       translate: empty(),
+      "doc-ai": empty(),
       dictate: empty(),
     },
   };
@@ -58,7 +60,16 @@ export function getUsageLedger(): UsageLedger {
   if (cachedLedger) return cachedLedger;
   try {
     if (fs.existsSync(USAGE_FILE)) {
-      cachedLedger = JSON.parse(fs.readFileSync(USAGE_FILE, "utf8")) as UsageLedger;
+      const parsed = JSON.parse(fs.readFileSync(USAGE_FILE, "utf8")) as UsageLedger;
+      const base = defaultLedger();
+      cachedLedger = {
+        ...base,
+        ...parsed,
+        byProduct: {
+          ...base.byProduct,
+          ...(parsed.byProduct ?? {}),
+        },
+      };
       return cachedLedger;
     }
   } catch {
@@ -267,6 +278,49 @@ export async function sarvamFetchJson<TResponse>(
   }
 
   throw lastError instanceof Error ? lastError : new SarvamApiError("Unknown error", 500, "UNKNOWN");
+}
+
+export async function sarvamFetchGet<TResponse>(
+  endpointPath: string,
+  options?: { timeoutMs?: number }
+): Promise<TResponse> {
+  const apiKey = assertSarvamReady();
+  const url = `${getSarvamBaseUrl()}${endpointPath}`;
+  const timeoutMs = options?.timeoutMs ?? 15_000;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new SarvamApiError(
+        `Sarvam GET ${endpointPath} failed (${response.status}): ${text.slice(0, 240)}`,
+        response.status,
+        response.status === 401 ? "AUTH_FAILED" : "API_ERROR"
+      );
+    }
+
+    return (await response.json()) as TResponse;
+  } catch (err) {
+    clearTimeout(timer);
+    if (err instanceof SarvamApiError) throw err;
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    throw new SarvamApiError(
+      isAbort ? `Sarvam GET ${endpointPath} timed out.` : `Network error calling Sarvam ${endpointPath}.`,
+      isAbort ? 504 : 502,
+      isAbort ? "TIMEOUT" : "NETWORK_ERROR"
+    );
+  }
 }
 
 export async function sarvamFetchMultipart<TResponse>(
